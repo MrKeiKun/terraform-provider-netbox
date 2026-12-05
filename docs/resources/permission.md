@@ -52,8 +52,8 @@ resource "netbox_permission" "test" {
 - `constraints` (String) A JSON string of an arbitrary filter used to limit the granted action(s) to a specific subset of objects. For more information on correct syntax, see https://docs.netbox.dev/en/stable/administration/permissions/#constraints.
 - `description` (String) The description of the permission object.
 - `enabled` (Boolean) Whether the permission object is enabled or not. Defaults to `true`.
-- `groups` (Set of Number) A list of group IDs that have been assigned to this permission object.
-- `users` (Set of Number) A list of user IDs that have been assigned to this permission object.
+- `groups` (Set of Number) A list of group IDs that have been assigned to this permission object. A `netbox_group` can also list its permissions, so set the relation on one side only. When it is not set, the groups in NetBox are kept. Set it to `[]` to remove them all.
+- `users` (Set of Number) A list of user IDs that have been assigned to this permission object. A `netbox_user` can also list its permissions, so set the relation on one side only. When it is not set, the users in NetBox are kept. Set it to `[]` to remove them all.
 
 ### Read-Only
 

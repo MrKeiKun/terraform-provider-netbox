@@ -38,7 +38,7 @@ resource "netbox_site" "example1" {
 
 ### Optional
 
-- `asn_ids` (Set of Number) The IDs of the asn associated with the site.
+- `asn_ids` (Set of Number) The IDs of the AS numbers assigned to the site. A `netbox_asn` can also list its sites with `sites`, so set the relation on one side only. When it is not set, the AS numbers in NetBox are kept. Set it to `[]` to remove them all.
 - `comments` (String) Free-form comments about the site.
 - `custom_fields` (Map of String) Custom field values of the object, as a map of field name to value.
 - `description` (String) A description of the site.
