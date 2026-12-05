@@ -612,6 +612,34 @@ resource "netbox_virtual_disk" "b" {
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"disk_size_mb"},
 			},
+			// Step 5 – scenario 2 update of the VM itself: the disk size stays the total of
+			// the virtual disks instead of becoming empty.
+			{
+				Config: testAccNetboxVirtualMachineSiteClusterDependencies(testName) + fmt.Sprintf(`
+resource "netbox_virtual_machine" "test" {
+  name        = "%[1]s"
+  cluster_id  = netbox_cluster.test.id
+  site_id     = netbox_site.test.id
+  description = "updated"
+}
+
+resource "netbox_virtual_disk" "a" {
+  name               = "%[1]s_a"
+  size_mb            = 150
+  virtual_machine_id = netbox_virtual_machine.test.id
+}
+
+resource "netbox_virtual_disk" "b" {
+  name               = "%[1]s_b"
+  size_mb            = 200
+  virtual_machine_id = netbox_virtual_machine.test.id
+}
+`, testName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("netbox_virtual_machine.test", "description", "updated"),
+					resource.TestCheckResourceAttr("netbox_virtual_machine.test", "disk_size_mb", "350"),
+				),
+			},
 		},
 	})
 }

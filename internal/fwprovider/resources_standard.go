@@ -39,7 +39,7 @@ var standardResources = []*fwresource.Spec{
 			{Name: "owner_id", Kind: fwresource.Int, Key: "owner", Ref: true, Nullable: true, Optional: true, Description: "The ID of the owner associated with the asn."},
 			{Name: "rir_id", Kind: fwresource.Int, Key: "rir", Ref: true, Nullable: true, Required: true, Description: "ID for the RIR for the AS Number record."},
 			{Name: "role_id", Kind: fwresource.Int, Key: "role", Ref: true, Nullable: true, Optional: true, Description: "The ID of the role associated with the asn."},
-			{Name: "sites", Kind: fwresource.IntSet, Ref: true, Optional: true, Computed: true, Description: "The IDs of the sites the AS number is assigned to. The sites can also list their AS numbers with `asn_ids`, so set the relation on one side only."},
+			{Name: "sites", Kind: fwresource.IntSet, Ref: true, Optional: true, Computed: true, Description: "The IDs of the sites the AS number is assigned to. The sites can also list their AS numbers with `asn_ids`, so set the relation on one side only. When it is not set, the sites in NetBox are kept. Set it to `[]` to remove them all."},
 			{Name: "tenant_id", Kind: fwresource.Int, Key: "tenant", Ref: true, Nullable: true, Optional: true, Description: "The ID of the tenant associated with the asn."},
 		},
 	},
@@ -997,7 +997,7 @@ var standardResources = []*fwresource.Spec{
 		Attrs: []fwresource.Attr{
 			{Name: "description", Kind: fwresource.String, Optional: true, Default: "", Description: "A description of the group. Defaults to `\"\"`.", MaxLen: 200},
 			{Name: "name", Kind: fwresource.String, Required: true, Description: "The name of the group.", MaxLen: 150},
-			{Name: "permissions", Kind: fwresource.IntSet, Ref: true, Optional: true, Computed: true, Description: "The IDs of the object permissions granted to the group. A `netbox_permission` can also list its groups, so set the relation on one side only."},
+			{Name: "permissions", Kind: fwresource.IntSet, Ref: true, Optional: true, Computed: true, Description: "The IDs of the object permissions granted to the group. A `netbox_permission` can also list its groups, so set the relation on one side only. When it is not set, the permissions in NetBox are kept. Set it to `[]` to remove them all."},
 		},
 	},
 	{
@@ -1495,10 +1495,10 @@ var standardResources = []*fwresource.Spec{
 			{Name: "constraints", Kind: fwresource.JSON, Nullable: true, Optional: true, Description: "A JSON string of an arbitrary filter used to limit the granted action(s) to a specific subset of objects. For more information on correct syntax, see https://docs.netbox.dev/en/stable/administration/permissions/#constraints."},
 			{Name: "description", Kind: fwresource.String, Optional: true, Description: "The description of the permission object.", MaxLen: 200},
 			{Name: "enabled", Kind: fwresource.Bool, Optional: true, Default: true, Description: "Whether the permission object is enabled or not. Defaults to `true`."},
-			{Name: "groups", Kind: fwresource.IntSet, Optional: true, Description: "A list of group IDs that have been assigned to this permission object."},
+			{Name: "groups", Kind: fwresource.IntSet, Optional: true, Computed: true, Description: "A list of group IDs that have been assigned to this permission object. A `netbox_group` can also list its permissions, so set the relation on one side only. When it is not set, the groups in NetBox are kept. Set it to `[]` to remove them all."},
 			{Name: "name", Kind: fwresource.String, Required: true, Description: "The name of the permission object.", MaxLen: 100},
 			{Name: "object_types", Kind: fwresource.StringSet, Required: true, Description: "A list of object types that the permission object allows access to. Should be in a form the API can accept. For example: `circuits.provider`, `dcim.inventoryitem`, etc."},
-			{Name: "users", Kind: fwresource.IntSet, Optional: true, Description: "A list of user IDs that have been assigned to this permission object."},
+			{Name: "users", Kind: fwresource.IntSet, Optional: true, Computed: true, Description: "A list of user IDs that have been assigned to this permission object. A `netbox_user` can also list its permissions, so set the relation on one side only. When it is not set, the users in NetBox are kept. Set it to `[]` to remove them all."},
 		},
 	},
 	{
@@ -1889,7 +1889,7 @@ var standardResources = []*fwresource.Spec{
 		CustomFields: true,
 		SlugFrom:     "name",
 		Attrs: []fwresource.Attr{
-			{Name: "asn_ids", Kind: fwresource.IntSet, Key: "asns", Ref: true, Optional: true, Description: "The IDs of the asn associated with the site."},
+			{Name: "asn_ids", Kind: fwresource.IntSet, Key: "asns", Ref: true, Optional: true, Computed: true, Description: "The IDs of the AS numbers assigned to the site. A `netbox_asn` can also list its sites with `sites`, so set the relation on one side only. When it is not set, the AS numbers in NetBox are kept. Set it to `[]` to remove them all."},
 			{Name: "comments", Kind: fwresource.String, Optional: true, Description: "Free-form comments about the site."},
 			{Name: "description", Kind: fwresource.String, Optional: true, Description: "A description of the site.", MaxLen: 200},
 			{Name: "facility", Kind: fwresource.String, Optional: true, Description: "The facility of the site.", MaxLen: 50},
@@ -1996,7 +1996,7 @@ var standardResources = []*fwresource.Spec{
 			{Name: "group_ids", Kind: fwresource.IntSet, Key: "groups", Ref: true, Optional: true, Description: "The IDs of the group associated with the user."},
 			{Name: "last_name", Kind: fwresource.String, Optional: true, Default: "", Description: "The last name of the user. Defaults to `\"\"`.", MaxLen: 150},
 			{Name: "password", Kind: fwresource.String, Optional: true, Sensitive: true, Description: "The password of the user. Needed to create a user. NetBox never returns it, so an imported user has none in the state.", MaxLen: 128},
-			{Name: "permissions", Kind: fwresource.IntSet, Ref: true, Optional: true, Computed: true, Description: "The IDs of the object permissions granted to the user. A `netbox_permission` can also list its users, so set the relation on one side only."},
+			{Name: "permissions", Kind: fwresource.IntSet, Ref: true, Optional: true, Computed: true, Description: "The IDs of the object permissions granted to the user. A `netbox_permission` can also list its users, so set the relation on one side only. When it is not set, the permissions in NetBox are kept. Set it to `[]` to remove them all."},
 			{Name: "staff", Kind: fwresource.Bool, Key: "is_staff", Optional: true, Deprecated: "The staff field has been removed in NetBox v4.5 (migration users.0013_user_remove_is_staff). This attribute is ignored by NetBox v4.5 and later.", Computed: true, Description: "Whether staff is enabled for the user. It keeps the value NetBox has while it is not configured."},
 			{Name: "username", Kind: fwresource.String, Required: true, Description: "The username of the user.", MaxLen: 150},
 		},

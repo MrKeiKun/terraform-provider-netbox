@@ -47,7 +47,7 @@ resource "netbox_available_asn" "example" {
 - `description` (String) Description field for the AS Number record.
 - `owner_id` (Number) The ID of the owner associated with the available asn. Needs NetBox 4.5.0 or later.
 - `role_id` (Number) The ID of the role associated with the available asn. Needs NetBox 4.6.0 or later.
-- `sites` (Set of Number) The IDs of the sites the AS number is assigned to. The sites can also list their AS numbers with `available asn_ids`, so set the relation on one side only. Needs NetBox 4.5.0 or later.
+- `sites` (Set of Number) The IDs of the sites the AS number is assigned to. The sites can also list their AS numbers with `available asn_ids`, so set the relation on one side only. When it is not set, the sites in NetBox are kept. Set it to `[]` to remove them all. Needs NetBox 4.5.0 or later.
 - `tags` (Set of String) Tags assigned to the object, by name.
 - `tenant_id` (Number) The ID of the tenant associated with the available asn.
 

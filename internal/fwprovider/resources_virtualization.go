@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/MrKeiKun/terraform-provider-netbox/internal/fwresource"
+	"github.com/MrKeiKun/terraform-provider-netbox/internal/netboxapi"
+	"github.com/MrKeiKun/terraform-provider-netbox/internal/providerstate"
 )
 
 func init() {
@@ -78,11 +80,26 @@ func virtualMachine() *fwresource.Spec {
 				}
 			}
 			// When virtual disks are attached NetBox computes the disk size and rejects any value
-			// that does not match, including a stale one. It is only sent when it is configured.
-			if prior != nil && plan["disk_size_mb"] != nil && plan["disk_size_mb"].IsUnknown() {
+			// that does not match, including a stale one. When it is not configured it is sent as
+			// null, which NetBox always accepts, and AfterWrite has NetBox compute it again.
+			if diskComputed(plan, prior) {
 				body["disk"] = nil
 			}
 			return nil
 		},
+		// NetBox keeps the null sent for the disk size. A save without the field sets it to the
+		// total of the virtual disks again, and leaves it null on a VM that has none.
+		AfterWrite: func(ctx context.Context, st *providerstate.State, id int64, plan, prior fwresource.Values) (bool, error) {
+			if !diskComputed(plan, prior) {
+				return false, nil
+			}
+			_, err := netboxapi.Patch[map[string]any](ctx, st.Rest, "virtualization/virtual-machines/", id, map[string]any{})
+			return err == nil, err
+		},
 	}
+}
+
+// diskComputed tells whether an update leaves the disk size of a virtual machine to NetBox.
+func diskComputed(plan, prior fwresource.Values) bool {
+	return prior != nil && plan["disk_size_mb"] != nil && plan["disk_size_mb"].IsUnknown()
 }
