@@ -164,6 +164,9 @@ func (a Attr) schemaAttribute() schema.Attribute {
 		if a.Regex != "" {
 			v = append(v, stringvalidator.RegexMatches(regexp.MustCompile(a.Regex), "must match "+a.Regex))
 		}
+		if a.Format != nil {
+			v = append(v, formatValidator{check: a.Format})
+		}
 		out.Validators = v
 		return out
 	case Int:
