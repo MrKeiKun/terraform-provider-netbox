@@ -11,6 +11,14 @@ The Terraform Netbox provider is a plugin for Terraform that allows for the full
 
 Use the navigation to the left to read about the available resources.
 
+## Why this provider
+
+- **Works with the NetBox you run.** NetBox 4.4.0 and newer. CI runs the acceptance tests against NetBox releases from 4.4.0 up to the latest one.
+- **Works with the Terraform you run.** Terraform 1.0 and newer.
+- **Keeps your configuration working.** Resource and attribute names stay the same between releases. Existing configurations and state carry over; the [upgrade guide](guides/upgrading-to-plugin-framework) lists the few changes.
+- **Finds mistakes in the plan.** An attribute your NetBox version does not have, an IP address, date or MAC address NetBox would refuse, and removing a field NetBox cannot clear are errors in the plan, before anything is changed.
+- **Built for large setups.** Reads are batched, connections are reused, and failed requests are retried. See [performance and connection settings](guides/performance).
+
 Upgrading from a version built on the plugin SDK? See the [upgrade guide](guides/upgrading-to-plugin-framework).
 
 Guides:

@@ -12,6 +12,14 @@ This provider is maintained by [MrKeiKun](https://github.com/MrKeiKun).
 
 See: [Official documentation](https://registry.terraform.io/providers/mrkeikun/netbox/latest/docs) in the Terraform registry.
 
+## Why this provider
+
+- **Works with the NetBox you run.** NetBox 4.4.0 and newer. CI runs the acceptance tests against NetBox releases from 4.4.0 up to the latest one.
+- **Works with the Terraform you run.** Terraform 1.0 and newer.
+- **Keeps your configuration working.** Resource and attribute names stay the same between releases. Existing configurations and state carry over; the [upgrade guide](docs/guides/upgrading-to-plugin-framework.md) lists the few changes.
+- **Finds mistakes in the plan.** An attribute your NetBox version does not have, an IP address, date or MAC address NetBox would refuse, and removing a field NetBox cannot clear are errors in the plan, before anything is changed.
+- **Built for large setups.** Reads are batched, connections are reused, and failed requests are retried. See [performance and connection settings](docs/guides/performance.md).
+
 ## Requirements
 
 - [Terraform](https://www.terraform.io/downloads.html) >= 1.0 (the provider uses plugin protocol 6)
