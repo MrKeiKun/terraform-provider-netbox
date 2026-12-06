@@ -30,12 +30,16 @@ resource "netbox_ike_policy" "example" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `comments` (String) Free-form comments about the ike policy.
 - `custom_fields` (Map of String) Custom field values of the object, as a map of field name to value.
 - `description` (String) A description of the ike policy.
 - `mode` (String) One of [aggressive, main]. NetBox cannot clear it once it is set.
 - `owner_id` (Number) The ID of the owner associated with the ike policy. Needs NetBox 4.5.0 or later.
 - `preshared_key` (String, Sensitive) The preshared key of the ike policy.
+- `preshared_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The same as `preshared_key`, but Terraform never keeps it in the plan or the state. Needs Terraform 1.11 or later. Set `preshared_key_wo_version` with it, and change that to send a new value.
+- `preshared_key_wo_version` (Number) A number that goes with `preshared_key_wo`. Change it to send a new value. While it is set, `preshared_key` is not kept in the state.
 - `proposal_ids` (Set of Number) The IDs of the proposal associated with the ike policy.
 - `tags` (Set of String) Tags assigned to the object, by name.
 - `version` (Number) One of [1, 2].
