@@ -33,6 +33,8 @@ resource "netbox_webhook" "test" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `additional_headers` (String, Sensitive) The additional headers of the webhook.
 - `body_template` (String) The body template of the webhook.
 - `ca_file_path` (String) The ca file path of the webhook.
@@ -42,6 +44,8 @@ resource "netbox_webhook" "test" {
 - `http_method` (String) Valid values are `GET`, `POST`, `PUT`, `PATCH` and `DELETE`. Defaults to `POST`.
 - `owner_id` (Number) The ID of the owner associated with the webhook. Needs NetBox 4.5.0 or later.
 - `secret` (String, Sensitive) Secret used to sign the payload of the request in the X-Hook-Signature header.
+- `secret_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The same as `secret`, but Terraform never keeps it in the plan or the state. Needs Terraform 1.11 or later. Set `secret_wo_version` with it, and change that to send a new value.
+- `secret_wo_version` (Number) A number that goes with `secret_wo`. Change it to send a new value. While it is set, `secret` is not kept in the state.
 - `ssl_verification` (Boolean) Enable SSL certificate verification. Disable with caution!.
 - `tags` (Set of String) Tags assigned to the object, by name.
 - `timeout` (Number) The maximum time (in seconds) to wait for a response before failing the request. Leave blank to use the system default (60 seconds). Needs NetBox 4.7.0 or later.

@@ -269,8 +269,8 @@ var overrides = map[string]func(s *fwresource.Spec){
 	"netbox_user": func(s *fwresource.Spec) {
 		setAttr(s, "password", func(a *fwresource.Attr) { a.WriteOnly = true })
 		s.ModifyBody = func(_ context.Context, plan, prior fwresource.Values, _ map[string]any) error {
-			if prior == nil && stringValue(plan, "password") == "" {
-				return errors.New("password is required to create a user")
+			if prior == nil && stringValue(plan, "password") == "" && stringValue(plan, "password_wo") == "" {
+				return errors.New("password or password_wo is required to create a user")
 			}
 			return nil
 		}

@@ -33,7 +33,11 @@ resource "netbox_fhrp_group" "test" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `auth_key` (String, Sensitive) Authentication key.
+- `auth_key_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The same as `auth_key`, but Terraform never keeps it in the plan or the state. Needs Terraform 1.11 or later. Set `auth_key_wo_version` with it, and change that to send a new value.
+- `auth_key_wo_version` (Number) A number that goes with `auth_key_wo`. Change it to send a new value. While it is set, `auth_key` is not kept in the state.
 - `auth_type` (String) Auth type.
 - `comments` (String) Comments.
 - `custom_fields` (Map of String) Custom field values of the object, as a map of field name to value.
