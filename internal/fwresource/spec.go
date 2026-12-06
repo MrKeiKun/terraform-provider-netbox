@@ -69,6 +69,17 @@ type Attr struct {
 	Ref bool
 	// CaseInsensitive treats values that only differ in case as equal.
 	CaseInsensitive bool
+	// Normalize turns a String, or an element of a StringSet or StringList, into the form NetBox
+	// stores. A value NetBox returns that has the same form as the configured one keeps the configured
+	// spelling, so that NetBox writing it its own way is no change.
+	Normalize func(string) string
+	// Format checks a String in the plan, so that a value NetBox would refuse is an error before
+	// anything is applied.
+	Format func(string) error
+	// NoClear marks an optional attribute that NetBox cannot clear once it is set. Removing it from
+	// the configuration is an error in the plan instead of a failed apply. It is for Int and String
+	// attributes.
+	NoClear bool
 	// LooseJSON sends a string that holds valid JSON as JSON and any other string as it is.
 	LooseJSON bool
 	// Zero makes a missing value read as the zero value instead of null (data sources).

@@ -465,6 +465,10 @@ func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReques
 		resp.Diagnostics.Append(d...)
 		return
 	}
+	if d := r.checkNoClear(ctx, req); d.HasError() {
+		resp.Diagnostics.Append(d...)
+		return
+	}
 	if r.spec.ModifyPlan != nil {
 		config, diags := r.spec.load(ctx, req.Config)
 		resp.Diagnostics.Append(diags...)
@@ -929,4 +933,39 @@ func defaultIsZero(d any) bool {
 		return x == 0
 	}
 	return false
+}
+
+// checkNoClear refuses a plan that removes an attribute NetBox cannot clear once it is set, so that
+// the error comes before anything is applied.
+func (r *Resource) checkNoClear(ctx context.Context, req resource.ModifyPlanRequest) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if req.State.Raw.IsNull() {
+		return diags
+	}
+	for _, a := range r.spec.Attrs {
+		if !a.NoClear {
+			continue
+		}
+		var config, state attr.Value
+		var read diag.Diagnostics
+		switch a.Kind {
+		case Int:
+			var c, s types.Int64
+			read.Append(req.Config.GetAttribute(ctx, path.Root(a.Name), &c)...)
+			read.Append(req.State.GetAttribute(ctx, path.Root(a.Name), &s)...)
+			config, state = c, s
+		default: // String
+			var c, s types.String
+			read.Append(req.Config.GetAttribute(ctx, path.Root(a.Name), &c)...)
+			read.Append(req.State.GetAttribute(ctx, path.Root(a.Name), &s)...)
+			config, state = c, s
+		}
+		diags.Append(read...)
+		if read.HasError() || config.IsUnknown() || isZero(state) || !isZero(config) {
+			continue
+		}
+		diags.AddAttributeError(path.Root(a.Name), "NetBox cannot clear "+a.Name,
+			fmt.Sprintf("NetBox does not let %s be removed once it is set. Keep a value for it, or replace the object to remove it.", a.Name))
+	}
+	return diags
 }

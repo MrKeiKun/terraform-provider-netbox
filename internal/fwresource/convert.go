@@ -127,6 +127,11 @@ func (a Attr) fromJSON(v any, prior attr.Value) attr.Value {
 				return prior
 			}
 		}
+		if ok && a.Normalize != nil && priorSet {
+			if ps, isStr := prior.(types.String); isStr && a.Normalize(ps.ValueString()) == a.Normalize(s) {
+				return prior
+			}
+		}
 		if !ok || s == "" {
 			if ok && priorSet {
 				return types.StringValue("")
@@ -276,10 +281,22 @@ func (a Attr) fromJSON(v any, prior attr.Value) attr.Value {
 		if len(list) == 0 && keepNull {
 			return a.nullCollection()
 		}
+		// With Normalize, an element NetBox wrote its own way keeps the configured spelling.
+		spelled := map[string]string{}
+		if a.Normalize != nil && priorSet {
+			for _, p := range stringElems(prior) {
+				spelled[a.Normalize(p)] = p
+			}
+		}
 		elems := make([]attr.Value, 0, len(list))
 		for _, e := range list {
 			e = a.elem(e)
 			if s, ok := stringFromJSON(e); ok {
+				if a.Normalize != nil {
+					if p, found := spelled[a.Normalize(s)]; found {
+						s = p
+					}
+				}
 				elems = append(elems, types.StringValue(s))
 			}
 		}

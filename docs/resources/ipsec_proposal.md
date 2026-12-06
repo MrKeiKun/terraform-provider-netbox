@@ -30,7 +30,7 @@ resource "netbox_ipsec_proposal" "example" {
 
 ### Optional
 
-- `authentication_algorithm` (String) One of [hmac-sha1, hmac-sha256, hmac-sha384, hmac-sha512, hmac-md5].
+- `authentication_algorithm` (String) One of [hmac-sha1, hmac-sha256, hmac-sha384, hmac-sha512, hmac-md5]. NetBox cannot clear it once it is set.
 - `comments` (String) Free-form comments about the ipsec proposal.
 - `custom_fields` (Map of String) Custom field values of the object, as a map of field name to value.
 - `description` (String) A description of the ipsec proposal.
