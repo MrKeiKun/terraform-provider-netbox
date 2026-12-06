@@ -6,6 +6,7 @@ package fwresource
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/MrKeiKun/terraform-provider-netbox/internal/providerstate"
 
@@ -62,6 +63,13 @@ type Attr struct {
 	Volatile bool
 	// Local attributes only exist in Terraform: they are never sent to NetBox and never read back.
 	Local bool
+	// WriteOnlyTwin adds two attributes next to a secret: <name>_wo, which is sent to NetBox like the
+	// secret but never kept in the plan or state (Terraform 1.11 or later), and <name>_wo_version,
+	// which is changed to send a new value. While the version is set the secret is not kept in the
+	// state either, even when NetBox returns it.
+	WriteOnlyTwin bool
+	// ephemeral is set on the <name>_wo attribute that WriteOnlyTwin adds.
+	ephemeral bool
 	// NoSend attributes are read from NetBox but never sent.
 	NoSend bool
 
@@ -227,7 +235,7 @@ type emptyCollection struct{}
 
 // zeroDefault tells whether an attribute reads as its zero value while it is not set.
 func (a Attr) zeroDefault() bool {
-	return a.Optional && !a.Required && !a.Computed && a.Default == nil && !a.NoZero && !a.WriteOnly && !a.Local && a.Kind != JSON && a.Kind != NestedSet && a.Kind != NestedList
+	return a.Optional && !a.Required && !a.Computed && a.Default == nil && !a.NoZero && !a.WriteOnly && !a.Local && !a.ephemeral && a.Kind != JSON && a.Kind != NestedSet && a.Kind != NestedList
 }
 
 // zeroIsUnset tells whether the attribute with this name reads as 0 or "" while it is not set and
@@ -267,4 +275,54 @@ func (s *Spec) withZeroDefaults() *Spec {
 		c.Attrs[i] = a
 	}
 	return &c
+}
+
+// woSuffix and woVersionSuffix name the attributes WriteOnlyTwin adds.
+const (
+	woSuffix        = "_wo"
+	woVersionSuffix = "_wo_version"
+)
+
+// withWriteOnlyTwins adds the <name>_wo and <name>_wo_version attributes of every attribute with
+// WriteOnlyTwin. They come after all other attributes, so that a configured <name>_wo is what is sent.
+func (s *Spec) withWriteOnlyTwins() *Spec {
+	c := *s
+	c.Attrs = append([]Attr(nil), s.Attrs...)
+	c.Conflicts = append([][]string(nil), s.Conflicts...)
+	c.RequiredWith = append([][]string(nil), s.RequiredWith...)
+	for _, a := range s.Attrs {
+		if !a.WriteOnlyTwin {
+			continue
+		}
+		c.Attrs = append(c.Attrs,
+			Attr{
+				Name:        a.Name + woSuffix,
+				Kind:        String,
+				Optional:    true,
+				Sensitive:   true,
+				Key:         a.key(),
+				ephemeral:   true,
+				Description: fmt.Sprintf("The same as `%s`, but Terraform never keeps it in the plan or the state. Needs Terraform 1.11 or later. Set `%s` with it, and change that to send a new value.", a.Name, a.Name+woVersionSuffix),
+			},
+			Attr{
+				Name:        a.Name + woVersionSuffix,
+				Kind:        Int,
+				Optional:    true,
+				Local:       true,
+				Description: fmt.Sprintf("A number that goes with `%s`. Change it to send a new value. While it is set, `%s` is not kept in the state.", a.Name+woSuffix, a.Name),
+			},
+		)
+		c.Conflicts = append(c.Conflicts, []string{a.Name, a.Name + woSuffix})
+		c.RequiredWith = append(c.RequiredWith, []string{a.Name + woSuffix, a.Name + woVersionSuffix}, []string{a.Name + woVersionSuffix, a.Name + woSuffix})
+	}
+	return &c
+}
+
+// woInUse tells whether the write-only twin of a secret is in use, from the plan or state.
+func woInUse(values Values, a Attr) bool {
+	if !a.WriteOnlyTwin {
+		return false
+	}
+	v := values[a.Name+woVersionSuffix]
+	return v != nil && !v.IsNull()
 }
