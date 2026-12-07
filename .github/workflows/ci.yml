@@ -67,8 +67,8 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          all='["v4.4.0","v4.4.1","v4.4.2","v4.4.4","v4.4.5","v4.4.6","v4.4.7","v4.4.8","v4.4.9","v4.4.10","v4.5.1","v4.5.2","v4.5.3","v4.5.4","v4.5.5","v4.5.6","v4.5.7","v4.5.8","v4.5.9","v4.5.10","v4.6.0","v4.6.1","v4.6.2","v4.6.3","v4.6.4","v4.6.5","v4.6.10","v4.7.0","v4.7.1","v4.7.2","v4.7.3","v4.7.4","v4.7.5"]'
-          edges='["v4.4.0","v4.4.10","v4.5.1","v4.5.10","v4.6.0","v4.6.10","v4.7.0","v4.7.5"]'
+          all='["v4.4.0","v4.4.1","v4.4.2","v4.4.4","v4.4.5","v4.4.6","v4.4.7","v4.4.8","v4.4.9","v4.4.10","v4.5.1","v4.5.2","v4.5.3","v4.5.4","v4.5.5","v4.5.6","v4.5.7","v4.5.8","v4.5.9","v4.5.10","v4.6.0","v4.6.1","v4.6.2","v4.6.3","v4.6.4","v4.6.5","v4.6.10","v4.7.0","v4.7.1","v4.7.2","v4.7.3","v4.7.4","v4.7.5","v4.7.6"]'
+          edges='["v4.4.0","v4.4.10","v4.5.1","v4.5.10","v4.6.0","v4.6.10","v4.7.0","v4.7.6"]'
           # v4.4.3 cannot be spun up for testing due to TypeError: issubclass() arg 1 must be a class
           # v4.5.0 cannot be spun up for testing due to startup stall at "Building search index"
           echo "edges=$edges" >> "$GITHUB_OUTPUT"
@@ -81,7 +81,7 @@ jobs:
     name: Acceptance tests (NetBox ${{ matrix.netbox-version }})
     needs: [unit-test, netbox-versions]
     env:
-      COVERAGE_NETBOX_VERSION: v4.7.5
+      COVERAGE_NETBOX_VERSION: v4.7.6
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -138,7 +138,7 @@ jobs:
     name: API drift report (NetBox ${{ matrix.netbox-version }})
     needs: [unit-test, netbox-versions]
     env:
-      GENERATED_NETBOX_VERSION: v4.7.5
+      GENERATED_NETBOX_VERSION: v4.7.6
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false

@@ -19,6 +19,8 @@ func TestAccNetboxConfigContext_basic(t *testing.T) {
 				Config: fmt.Sprintf(`
 resource "netbox_config_context" "test" {
   name = "%s"
+  # inactive, so that it does not reach the devices and VMs of other tests
+  is_active = false
   description = "test description"
   data = jsonencode({"testkey" = "testval"})
 }`, testName),
@@ -31,6 +33,8 @@ resource "netbox_config_context" "test" {
 				Config: fmt.Sprintf(`
 resource "netbox_config_context" "test" {
   name = "%s"
+  # inactive, so that it does not reach the devices and VMs of other tests
+  is_active = false
   description = "test description-updated"
   data = jsonencode({"testkey" = "testval"})
 }`, testName),
@@ -58,6 +62,8 @@ func TestAccNetboxConfigContext_defaultWeight(t *testing.T) {
 				Config: fmt.Sprintf(`
 resource "netbox_config_context" "test" {
   name = "%s"
+  # inactive, so that it does not reach the devices and VMs of other tests
+  is_active = false
   data = jsonencode({"testkey" = "testval"})
 }`, testName),
 				Check: resource.ComposeTestCheckFunc(

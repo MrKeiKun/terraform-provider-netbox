@@ -66,6 +66,8 @@ resource "netbox_mac_address" "test" {
 
 resource "netbox_config_context" "test" {
   name = "%[1]s"
+  # inactive, so that it does not reach the devices and VMs of other tests
+  is_active = false
   data = "{\"mtu\": 1.50, \"vlan\": 10}"
 }
 
