@@ -48,7 +48,7 @@ resource "netbox_config_context" "test" {
 - `roles` (Set of Number) The roles of the config context.
 - `site_groups` (Set of Number) The site groups of the config context.
 - `sites` (Set of Number) The sites of the config context.
-- `tags` (Set of String) Tags to assign to the config context.
+- `tags` (Set of String) Objects that have any of these tags get the config context, as with `sites` or `roles`. The `default_tags` of the provider are not added here, because they would change which objects get it.
 - `tenant_groups` (Set of Number) The tenant groups of the config context.
 - `tenants` (Set of Number) The tenants of the config context.
 - `weight` (Number) The weight of the config context. Defaults to `1000`.

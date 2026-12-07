@@ -93,7 +93,7 @@ resource "netbox_mac_address" "this" {
 
 ### Required
 
-- `mac_address` (String) The MAC address of the mac address.
+- `mac_address` (String) The MAC address, for example `00:1A:2B:3C:4D:5E`. Upper and lower case are the same. NetBox stores it in upper case, so after an import write it in upper case, or the first plan updates the spelling only.
 
 ### Optional
 
