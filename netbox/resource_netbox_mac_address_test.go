@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 )
 
 func testAccNetboxMACAddressFullVmDependencies(testName string) string {
@@ -311,6 +312,35 @@ func init() {
 		Dependencies: []string{},
 		F: func(region string) error {
 			return sweepByName(region, "dcim/mac-addresses/", "mac_address")
+		},
+	})
+}
+
+// After an import the state holds the MAC address as NetBox stores it, in upper case. A
+// configuration in lower case plans one update of the spelling only, which applies without
+// replacing the object, and the plan after it is empty.
+func TestAccNetboxMACAddress_caseAfterImport(t *testing.T) {
+	config := func(mac string) string {
+		return fmt.Sprintf(`
+resource "netbox_mac_address" "test" {
+  mac_address = "%s"
+}
+`, mac)
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 func() { testAccPreCheck(t) },
+		Steps: []resource.TestStep{
+			{Config: config("02:AA:BB:CC:72:01")},
+			{
+				Config: config("02:aa:bb:cc:72:01"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("netbox_mac_address.test", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.TestCheckResourceAttr("netbox_mac_address.test", "mac_address", "02:aa:bb:cc:72:01"),
+			},
 		},
 	})
 }

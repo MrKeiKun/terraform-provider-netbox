@@ -252,7 +252,7 @@ var standardDataSources = []*fwresource.DataSourceSpec{
 			{Name: "roles", Kind: fwresource.IntList, Computed: true, Description: "The roles of the config context."},
 			{Name: "site_groups", Kind: fwresource.IntList, Computed: true, Description: "The site groups of the config context."},
 			{Name: "sites", Kind: fwresource.IntList, Computed: true, Description: "The sites of the config context."},
-			{Name: "tags", Kind: fwresource.StringSet, Computed: true, ElemKey: "name", Description: "Tags to assign to the config context."},
+			{Name: "tags", Kind: fwresource.StringSet, Computed: true, ElemKey: "name", Description: "Objects that have any of these tags get the config context."},
 			{Name: "tenant_groups", Kind: fwresource.IntList, Computed: true, Description: "The tenant groups of the config context."},
 			{Name: "tenants", Kind: fwresource.IntList, Computed: true, Description: "The tenants of the config context."},
 			{Name: "weight", Kind: fwresource.Int, Computed: true, Zero: true, Description: "The weight of the config context."},
