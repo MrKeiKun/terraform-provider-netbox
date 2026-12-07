@@ -138,6 +138,7 @@ func (a Attr) schemaAttribute() schema.Attribute {
 			Optional:            a.Optional,
 			Computed:            computed,
 			Sensitive:           a.Sensitive,
+			WriteOnly:           a.ephemeral,
 			MarkdownDescription: a.Description,
 			DeprecationMessage:  a.Deprecated,
 		}

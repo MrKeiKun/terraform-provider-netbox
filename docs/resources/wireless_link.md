@@ -33,8 +33,12 @@ resource "netbox_wireless_link" "example" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `auth_cipher` (String) One of [auto, tkip, aes].
 - `auth_psk` (String, Sensitive) The auth psk of the wireless link.
+- `auth_psk_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The same as `auth_psk`, but Terraform never keeps it in the plan or the state. Needs Terraform 1.11 or later. Set `auth_psk_wo_version` with it, and change that to send a new value.
+- `auth_psk_wo_version` (Number) A number that goes with `auth_psk_wo`. Change it to send a new value. While it is set, `auth_psk` is not kept in the state.
 - `auth_type` (String) One of [open, wep, wpa-personal, wpa-enterprise].
 - `comments` (String) Free-form comments about the wireless link.
 - `custom_fields` (Map of String) Custom field values of the object, as a map of field name to value.

@@ -22,7 +22,7 @@ import (
 
 // New returns the constructor of a resource described by spec.
 func New(spec *Spec) func() resource.Resource {
-	spec = spec.withZeroDefaults()
+	spec = spec.withWriteOnlyTwins().withZeroDefaults()
 	query := spec.readQuery()
 	return func() resource.Resource {
 		return &Resource{spec: spec, query: query}
@@ -288,6 +288,10 @@ func (r *Resource) body(ctx context.Context, plan, prior Values) (map[string]any
 		if virtual[a.Name] || a.NoSend || a.Local || (a.Computed && !a.Optional && !a.Required && a.Default == nil) {
 			continue
 		}
+		if a.ephemeral && (plan[a.Name] == nil || plan[a.Name].IsNull() || plan[a.Name].IsUnknown()) {
+			// a write-only value is only sent when it is configured, and never cleared
+			continue
+		}
 		if a.WriteOnly && (plan[a.Name] == nil || plan[a.Name].IsNull()) {
 			// NetBox rejects null for a write-only flag, and there is nothing to clear
 			continue
@@ -371,6 +375,9 @@ func (r *Resource) stateFromObject(ctx context.Context, obj map[string]any, prio
 		switch {
 		case virtual[a.Name]:
 			continue
+		case a.ephemeral, woInUse(prior, a):
+			// never kept in the state
+			out[a.Name] = nullOf(a)
 		case a.WriteOnly || a.Local:
 			if p == nil || p.IsUnknown() {
 				out[a.Name] = nullOf(a)
@@ -469,6 +476,7 @@ func (r *Resource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReques
 		resp.Diagnostics.Append(d...)
 		return
 	}
+	r.planWriteOnlyTwins(ctx, req, resp)
 	if r.spec.ModifyPlan != nil {
 		config, diags := r.spec.load(ctx, req.Config)
 		resp.Diagnostics.Append(diags...)
@@ -903,16 +911,26 @@ func (v requiredWith) ValidateResource(ctx context.Context, req resource.Validat
 // configuration. Custom fields that only exist in the state were not asked for, and the field
 // may not exist any more.
 func (r *Resource) configured(ctx context.Context, cfg getter, plan Values) Values {
-	if !r.spec.CustomFields {
-		return plan
-	}
 	out := make(Values, len(plan))
 	for k, v := range plan {
 		out[k] = v
 	}
+	// write-only values are only in the configuration
+	for _, a := range r.spec.Attrs {
+		if !a.ephemeral {
+			continue
+		}
+		var v types.String
+		if diags := cfg.GetAttribute(ctx, path.Root(a.Name), &v); !diags.HasError() {
+			out[a.Name] = v
+		}
+	}
+	if !r.spec.CustomFields {
+		return out
+	}
 	var cf types.Map
 	if diags := cfg.GetAttribute(ctx, path.Root(customFieldsKey), &cf); diags.HasError() {
-		return plan
+		return out
 	}
 	out[customFieldsKey] = cf
 	return out
@@ -968,4 +986,20 @@ func (r *Resource) checkNoClear(ctx context.Context, req resource.ModifyPlanRequ
 			fmt.Sprintf("NetBox does not let %s be removed once it is set. Keep a value for it, or replace the object to remove it.", a.Name))
 	}
 	return diags
+}
+
+// planWriteOnlyTwins plans a secret as null while its write-only twin is in use, because then the
+// state never holds it.
+func (r *Resource) planWriteOnlyTwins(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	for _, a := range r.spec.Attrs {
+		if !a.WriteOnlyTwin {
+			continue
+		}
+		var version types.Int64
+		resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root(a.Name+woVersionSuffix), &version)...)
+		if resp.Diagnostics.HasError() || version.IsNull() {
+			continue
+		}
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root(a.Name), nullOf(a))...)
+	}
 }
