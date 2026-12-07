@@ -17,6 +17,8 @@ func TestAccNetboxConfigContextDataSource_basic(t *testing.T) {
 				Config: fmt.Sprintf(`
 resource "netbox_config_context" "test" {
   name = "%[1]s"
+  # inactive, so that it does not reach the devices and VMs of other tests
+  is_active = false
   weight = 1000
   data = jsonencode({"testkey" = "testval"})
 }

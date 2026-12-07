@@ -51,7 +51,9 @@ services:
       - SUPERUSER_API_TOKEN=${SUPERUSER_API_TOKEN}
       - SUPERUSER_API_KEY=${SUPERUSER_API_KEY}
       - API_TOKEN_PEPPER_1=${API_TOKEN_PEPPER_1}
-      - METRICS_ENABLED=true
+      # Metrics stay off: with them and the database pool that the image turns on since build 5.1.2,
+      # NetBox answers more and more requests with a RecursionError (netbox-community/netbox#23813).
+      - METRICS_ENABLED=false
       - GRANIAN_BACKPRESSURE=100
     # Gate on a real readiness signal: /login/ only serves 200 once migrations
     # have run and the app is up (matches netbox-community/netbox-docker). The
