@@ -537,6 +537,9 @@ func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp 
 	if notConfigured(&resp.Diagnostics, r.state) {
 		return
 	}
+	if r.spec.OneAtATime {
+		defer r.state.LockWrites(r.spec.TypeName)()
+	}
 	plan, diags := r.spec.load(ctx, req.Plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -708,6 +711,9 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 	if notConfigured(&resp.Diagnostics, r.state) {
 		return
 	}
+	if r.spec.OneAtATime {
+		defer r.state.LockWrites(r.spec.TypeName)()
+	}
 	plan, diags := r.spec.load(ctx, req.Plan)
 	resp.Diagnostics.Append(diags...)
 	prior, diags := r.spec.load(ctx, req.State)
@@ -764,6 +770,9 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 func (r *Resource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if notConfigured(&resp.Diagnostics, r.state) {
 		return
+	}
+	if r.spec.OneAtATime {
+		defer r.state.LockWrites(r.spec.TypeName)()
 	}
 	var idStr types.String
 	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("id"), &idStr)...)

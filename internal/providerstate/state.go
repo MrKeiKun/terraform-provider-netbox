@@ -61,6 +61,17 @@ type State struct {
 	// the lookups of the other tags, made while the provider runs
 	tagMu      sync.Mutex
 	tagLookups map[string]*tagLookup
+
+	// one lock for each resource type whose objects are written one at a time
+	writeLocks sync.Map
+}
+
+// LockWrites waits until no other object of the resource type is being written, and returns the function
+// that lets the next one go.
+func (s *State) LockWrites(typeName string) (unlock func()) {
+	mu, _ := s.writeLocks.LoadOrStore(typeName, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	return mu.(*sync.Mutex).Unlock
 }
 
 func pageSize(n int) int {

@@ -63,8 +63,11 @@ var standardResources = []*fwresource.Spec{
 		},
 	},
 	{
-		TypeName:     "netbox_cable",
-		Path:         "dcim/cables/",
+		TypeName: "netbox_cable",
+		Path:     "dcim/cables/",
+		// NetBox stores incomplete cable paths when two cables of the same path are written at the same
+		// moment, and a delete can fail with a 500 (netbox-community/netbox#23819).
+		OneAtATime:   true,
 		Description:  ":meta:subcategory:Data Center Inventory Management (DCIM):From the [official documentation](https://docs.netbox.dev/en/stable/models/dcim/cable/):\n\n> All connections between device components in NetBox are represented using cables. A cable represents a direct physical connection between two sets of endpoints (A and B), such as a console port and a patch panel port, or between two network interfaces.",
 		Tags:         true,
 		CustomFields: true,
