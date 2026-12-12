@@ -176,6 +176,9 @@ type Spec struct {
 
 	// NoDefaultTags keeps the default tags of the provider off the object, as for tags themselves.
 	NoDefaultTags bool
+	// OneAtATime sends the creates, updates and deletes of this resource one after another. It is for
+	// objects that NetBox gets wrong when several of them are written at the same moment.
+	OneAtATime bool
 	// Put updates with PUT instead of PATCH.
 	Put bool
 
