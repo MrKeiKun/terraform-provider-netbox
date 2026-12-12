@@ -123,7 +123,7 @@ The file is made from the schema of the newest patch release of every minor rele
 ```shell
 tools/netboxdrift/fetch-schemas.sh /tmp/schemas
 go run ./tools/netboxdrift -write-versions internal/fwprovider/versions_generated.go \
-  -versions "4.4.0=/tmp/schemas/schema-v4.4.10.json,4.5.0=/tmp/schemas/schema-v4.5.10.json,4.6.0=/tmp/schemas/schema-v4.6.10.json,4.7.0=/tmp/schemas/schema-v4.7.6.json"
+  -versions "4.4.0=/tmp/schemas/schema-v4.4.10.json,4.5.0=/tmp/schemas/schema-v4.5.10.json,4.6.0=/tmp/schemas/schema-v4.6.10.json,4.7.0=/tmp/schemas/schema-v4.7.7.json"
 ```
 
 The version of an object is the first minor release that has it, so a patch release inside a minor release is not told apart.

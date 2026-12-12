@@ -573,7 +573,7 @@ func (d *DataSource) outputValue(a Attr, obj map[string]any, cfg attr.Value) att
 
 // unorderedEndpoints are the list endpoints of NetBox that page badly. The tagged objects are sorted by
 // values that many of them share, so the pages of one read can repeat some objects and leave out others
-// (seen from 4.4.0 to 4.7.5, with a page size below the number of objects or more than 1000 objects).
+// (seen from 4.4.0 to 4.7.5, fixed in 4.7.7, with a page size below the number of objects or more than 1000 objects).
 // They are asked for in the order of their ID instead. The other endpoints keep the order that they have.
 // This is a NetBox bug, reported as netbox-community/netbox#23767.
 var unorderedEndpoints = map[string]bool{

@@ -3,7 +3,7 @@
 # same docker setup as the acceptance tests. The files are the input of
 #
 #   go run ./tools/netboxdrift -write-versions internal/fwprovider/versions_generated.go \
-#     -versions "4.4.0=DIR/schema-v4.4.10.json,4.5.0=DIR/schema-v4.5.10.json,4.6.0=DIR/schema-v4.6.10.json,4.7.0=DIR/schema-v4.7.6.json"
+#     -versions "4.4.0=DIR/schema-v4.4.10.json,4.5.0=DIR/schema-v4.5.10.json,4.6.0=DIR/schema-v4.6.10.json,4.7.0=DIR/schema-v4.7.7.json"
 #
 # Usage: tools/netboxdrift/fetch-schemas.sh DIR [VERSION...]
 set -euo pipefail
@@ -12,7 +12,7 @@ dir=${1:?usage: fetch-schemas.sh DIR [VERSION...]}
 shift
 versions=("$@")
 if [ ${#versions[@]} -eq 0 ]; then
-    versions=(v4.4.10 v4.5.10 v4.6.10 v4.7.6)
+    versions=(v4.4.10 v4.5.10 v4.6.10 v4.7.7)
 fi
 mkdir -p "$dir"
 
