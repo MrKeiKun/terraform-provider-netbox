@@ -6,7 +6,7 @@ UNIT_COVER_ARGS?=
 GOFMT_FILES?=$$(find . -name '*.go' | grep -v vendor)
 DOCKER_COMPOSE=docker compose
 
-export NETBOX_VERSION=v4.7.6
+export NETBOX_VERSION=v4.7.7
 # The image build of a NetBox version is rebuilt now and then. Name the build here when a newer one breaks the
 # tests, for example NETBOX_IMAGE_PIN_v4.7.5=-5.1.1.
 export NETBOX_IMAGE_TAG=$(NETBOX_VERSION)$(NETBOX_IMAGE_PIN_$(NETBOX_VERSION))
