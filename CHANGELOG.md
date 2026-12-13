@@ -1,3 +1,30 @@
+# 1.1.0 (December 2026)
+
+NOTES
+
+* The provider supports NetBox 4.4.0 to 4.7.7. CI now also tests 4.6.6 to 4.6.9 every night (#46, #47, #48).
+* NetBox 4.7.7 fixes three problems of the guide "NetBox versions": the 403 when a device is created from a device type with nested inventory item templates, deleted objects that come back, and the order of the tagged objects (#48).
+* A relation that both objects can list is now kept when only one side sets it. This is about `asn_ids` of `netbox_site`, and `users` and `groups` of `netbox_permission`. Before, leaving the attribute out removed the relation. To remove it, set the attribute to `[]` (#41).
+* NetBox 4.7.6 and newer have no lookups such as `__ic` for the `object_type` filter of custom fields, custom links, event rules, export templates, saved filters and permissions. The data sources do not accept them any more, also on older NetBox versions (#46).
+* The provider is built with Go 1.27.5, and `golang.org/x/net` is updated to 0.64.0. Both fix known vulnerabilities (#48, #50).
+
+FEATURES
+
+* Secrets can be set without being kept in the Terraform state, with Terraform 1.11 or newer. Use the new write-only attribute `<name>_wo` together with `<name>_wo_version`, and change the version when the secret changes. They exist for `auth_key` of `netbox_fhrp_group`, `preshared_key` of `netbox_ike_policy`, `password` of `netbox_user`, `secret` of `netbox_webhook`, and `auth_psk` of `netbox_wireless_lan` and `netbox_wireless_link` (#44).
+
+ENHANCEMENTS
+
+* An IP address, prefix, date or MAC address that NetBox would refuse is an error in the plan (#42).
+* Removing `pfs_group` of `netbox_ipsec_policy`, `mode` of `netbox_ike_policy`, or `authentication_algorithm` of `netbox_ike_proposal` or `netbox_ipsec_proposal` is an error in the plan, because NetBox cannot clear them. Before, the apply failed (#42).
+* The docs explain that `tags` of `netbox_config_context` choose the objects that get it, and what the plan shows for an imported MAC address in lower case (#45).
+
+BUG FIXES
+
+* A site and an ASN, or a permission and its users and groups, no longer lose their relation on every second apply when only one side sets it (#41).
+* Updating a `netbox_virtual_machine` that has virtual disks no longer empties its total disk size in NetBox (#41).
+* `netbox_cable` creates, updates and deletes are sent one after another. When two cables of the same path were created at the same moment, NetBox stored an incomplete path, and the apply still succeeded. Deletes could fail with a 500. Two Terraform runs at the same time can still cause it (netbox-community/netbox#23819). Cables that were created with an older provider can have incomplete paths: run `manage.py trace_paths --force` in NetBox to build them again (#49).
+* Values that NetBox writes its own way no longer give "inconsistent result" after the apply: an address or prefix without a length (`10.0.0.1`), a date such as `2026-1-5`, and `port_mappings` in upper case (#42).
+
 # 1.0.0 (November 2026)
 
 NOTES
