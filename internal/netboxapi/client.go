@@ -7,7 +7,6 @@ package netboxapi
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -30,8 +29,13 @@ type Client struct {
 	maxRetries int
 	userAgent  string
 
-	cfMu    sync.Mutex
-	cfTypes map[string]string
+	// see customfields.go
+	cfMu   sync.Mutex
+	cfDefs map[string]CustomField
+	// cfHidden is set when the token may not view custom fields
+	cfHidden bool
+	// cfUnlisted are names seen in objects that the list of custom fields does not have
+	cfUnlisted map[string]bool
 
 	// see batch.go
 	batchReads bool
@@ -207,6 +211,7 @@ func (c *Client) Do(ctx context.Context, method, rawURL string, body, out any) e
 	for attempt := 1; attempt <= attempts; attempt++ {
 		var retry bool
 		retry, err = c.doOnce(ctx, method, rawURL, buf, out)
+		c.forgetCustomFields(method, rawURL)
 		if err == nil || !retry || attempt == attempts {
 			return err
 		}
@@ -270,7 +275,7 @@ func (c *Client) doOnce(ctx context.Context, method, rawURL string, buf []byte, 
 	if out == nil || len(data) == 0 {
 		return false, nil
 	}
-	if err := json.Unmarshal(data, out); err != nil {
+	if err := decode(data, out); err != nil {
 		return false, fmt.Errorf("decoding response from %s: %w", rawURL, err)
 	}
 	return false, nil

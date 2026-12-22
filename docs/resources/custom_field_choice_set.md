@@ -38,7 +38,7 @@ resource "netbox_custom_field_choice_set" "test" {
 
 - `base_choices` (String) Valid values are `IATA`, `ISO_3166` and `UN_LOCODE`.
 - `choice_colors` (Map of String) The color of each choice, as a map of the choice to a color name such as `blue`, `red` or `green`. Needs NetBox 4.6.0 or later.
-- `custom_fields` (Map of String) Custom field values of the object, as a map of field name to value.
+- `custom_fields` (Map of String, Deprecated) Has no effect, because NetBox has no custom fields on choice sets.
 - `description` (String) A description of the custom field choice set.
 - `extra_choices` (List of List of String) This length of the inner lists must be exactly two, where the first value is the value of a choice and the second value is the label of the choice. With `order_alphabetically` NetBox sorts the choices, so write them in that order.
 - `order_alphabetically` (Boolean) NetBox keeps `extra_choices` sorted by the value of each choice. Write the choices in that order, or the plan stops with an error.

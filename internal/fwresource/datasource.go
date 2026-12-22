@@ -487,9 +487,10 @@ func (d *DataSource) Read(ctx context.Context, req datasource.ReadRequest, resp 
 			}
 		}
 	}
-	cfOnly, cfSet := stringMapValues(cfg[customFieldsKey])
-	for k, v := range cfOnly {
-		query.Set("cf_"+k, v)
+	cfOnly, _ := stringMapValues(cfg[customFieldsKey])
+	if err := customFieldQuery(ctx, d.state.Rest, d.spec.Path, cfOnly, query); err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root(customFieldsKey), "Invalid filter", err.Error())
+		return
 	}
 	if d.spec.ModifyQuery != nil {
 		if err := d.spec.ModifyQuery(ctx, cfg, query); err != nil {
@@ -534,6 +535,15 @@ func (d *DataSource) Read(ctx context.Context, req datasource.ReadRequest, resp 
 	}
 	obj := page.Results[0]
 
+	fieldTypes, err := customFieldTypes(ctx, d.state, obj, cfOnly)
+	if err != nil {
+		resp.Diagnostics.AddError("Could not read "+d.spec.Noun, err.Error())
+		return
+	}
+	if !d.spec.CustomFields {
+		customFieldStrings(obj, fieldTypes)
+	}
+
 	out := Values{}
 	id, _ := intFromJSON(obj["id"])
 	if !d.spec.hasIDAttr() {
@@ -546,12 +556,8 @@ func (d *DataSource) Read(ctx context.Context, req datasource.ReadRequest, resp 
 		out[a.Name] = cfg[a.Name]
 	}
 	if d.spec.CustomFields {
-		fields := customFieldsFromObject(obj["custom_fields"], cfOnly, !cfSet, false)
-		elems := make(map[string]attr.Value, len(fields))
-		for k, v := range fields {
-			elems[k] = types.StringValue(v)
-		}
-		out[customFieldsKey], _ = types.MapValue(types.StringType, elems)
+		fields := customFieldsFromObject(obj["custom_fields"], fieldTypes, cfOnly, true, true)
+		out[customFieldsKey] = customFieldMap(fields, cfg[customFieldsKey])
 	}
 	for name, v := range out {
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(name), v)...)
@@ -617,8 +623,9 @@ func (d *DataSource) readPlural(ctx context.Context, req datasource.ReadRequest,
 		}
 	}
 	if cf, ok := stringMapValues(cfg[customFieldsKey]); ok {
-		for k, v := range cf {
-			query.Set("cf_"+k, v)
+		if err := customFieldQuery(ctx, d.state.Rest, d.spec.Path, cf, query); err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root(customFieldsKey), "Invalid filter", err.Error())
+			return
 		}
 	}
 
@@ -710,6 +717,12 @@ func (d *DataSource) readPlural(ctx context.Context, req datasource.ReadRequest,
 					}
 				}
 			}
+			fieldTypes, err := customFieldTypes(ctx, d.state, o, nil)
+			if err != nil {
+				convErr = err
+				return
+			}
+			customFieldStrings(o, fieldTypes)
 			// The object is built from the values of its attributes directly. Going through a
 			// framework object would work out the type of the object again for every result.
 			vals := make(map[string]tftypes.Value, len(subs))

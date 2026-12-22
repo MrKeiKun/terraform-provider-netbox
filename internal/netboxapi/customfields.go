@@ -6,49 +6,129 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"math/big"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 )
 
-// customFieldDef is the part of a NetBox custom field definition needed to
-// send values of the right JSON type.
+// CustomField is the part of a NetBox custom field definition that is needed to send, read and filter
+// by its values.
+type CustomField struct {
+	Name string
+	// Type is the type of the field, for example "multiselect".
+	Type string
+	// ObjectTypes are the object types that have the field, for example "dcim.site".
+	ObjectTypes []string
+	// FilterLogic is "disabled" when NetBox has no filter for the field.
+	FilterLogic string
+}
+
+// customFieldDef is a custom field definition as the API returns it.
 type customFieldDef struct {
 	Name string `json:"name"`
 	Type struct {
 		Value string `json:"value"`
 	} `json:"type"`
+	ObjectTypes []string `json:"object_types"`
+	FilterLogic struct {
+		Value string `json:"value"`
+	} `json:"filter_logic"`
 }
 
-// customFieldTypes returns the type of each custom field by name. The result
-// is cached; it is refreshed when a name that is not cached is asked for, so
-// fields created earlier in the same run are found.
-func (c *Client) customFieldTypes(ctx context.Context, names []string) (map[string]string, error) {
+// CustomFields returns the definitions of the custom fields by name. The result is cached; it is read
+// again when a name that is not cached is asked for, so fields created earlier in the same run are
+// found. A name that is not in the result does not exist.
+func (c *Client) CustomFields(ctx context.Context, names []string) (map[string]CustomField, error) {
 	c.cfMu.Lock()
 	defer c.cfMu.Unlock()
+	return c.customFields(ctx, names)
+}
 
-	missing := c.cfTypes == nil
+// customFields does the work of CustomFields. The caller holds cfMu.
+func (c *Client) customFields(ctx context.Context, names []string) (map[string]CustomField, error) {
+	missing := c.cfDefs == nil
 	for _, n := range names {
-		if _, ok := c.cfTypes[n]; !ok {
+		if _, ok := c.cfDefs[n]; !ok {
 			missing = true
 		}
 	}
 	if missing {
-		defs, err := List[customFieldDef](ctx, c, "extras/custom-fields/", url.Values{"limit": {"1000"}})
+		defs, err := List[customFieldDef](ctx, c, customFieldsPath, url.Values{"limit": {"1000"}})
 		if err != nil {
-			var apiErr *APIError
-			if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden {
+			if isForbidden(err) {
 				return nil, fmt.Errorf("the API token may not view custom fields. The provider reads their definitions to send the values of custom_fields with the right type, so give the token the view permission on \"Extras > Custom field\": %w", err)
 			}
 			return nil, fmt.Errorf("reading the custom field definitions: %w", err)
 		}
-		c.cfTypes = make(map[string]string, len(defs))
+		c.cfDefs = make(map[string]CustomField, len(defs))
 		for _, d := range defs {
-			c.cfTypes[d.Name] = d.Type.Value
+			c.cfDefs[d.Name] = CustomField{Name: d.Name, Type: d.Type.Value, ObjectTypes: d.ObjectTypes, FilterLogic: d.FilterLogic.Value}
 		}
 	}
-	return c.cfTypes, nil
+	return c.cfDefs, nil
+}
+
+// customFieldsPath is the collection that holds the custom field definitions.
+const customFieldsPath = "extras/custom-fields/"
+
+func isForbidden(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden
+}
+
+// CustomFieldTypes returns the types of the named custom fields, to read their values. A token that may not view custom fields can still
+// read objects: the result is then empty, and so is the type of a field that NetBox does not list.
+func (c *Client) CustomFieldTypes(ctx context.Context, names []string) (map[string]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	c.cfMu.Lock()
+	defer c.cfMu.Unlock()
+	if c.cfHidden {
+		return nil, nil
+	}
+	ask := make([]string, 0, len(names))
+	for _, n := range names {
+		if !c.cfUnlisted[n] {
+			ask = append(ask, n)
+		}
+	}
+	defs, err := c.customFields(ctx, ask)
+	if err != nil {
+		if isForbidden(err) {
+			c.cfHidden = true
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := make(map[string]string, len(names))
+	for _, n := range names {
+		d, ok := defs[n]
+		if !ok {
+			// not asked for again with every object that has it
+			if c.cfUnlisted == nil {
+				c.cfUnlisted = map[string]bool{}
+			}
+			c.cfUnlisted[n] = true
+			continue
+		}
+		out[n] = d.Type
+	}
+	return out, nil
+}
+
+// forgetCustomFields drops the cached definitions after a request that changed one. A field that is
+// replaced in a run can come back with another type under the same name.
+func (c *Client) forgetCustomFields(method, rawURL string) {
+	if method == http.MethodGet || !strings.Contains(rawURL, "/"+customFieldsPath) {
+		return
+	}
+	c.cfMu.Lock()
+	c.cfDefs, c.cfUnlisted = nil, nil
+	c.cfMu.Unlock()
 }
 
 // encodeBody marshals a request body. When the body has custom_fields whose
@@ -63,7 +143,7 @@ func (c *Client) encodeBody(ctx context.Context, method, rawURL string, body any
 		return buf, nil
 	}
 	// Most bodies have no custom fields. They are sent as they are, without taking them apart.
-	if strings.Contains(rawURL, "/extras/custom-fields/") || !bytes.Contains(buf, []byte(`"custom_fields"`)) {
+	if strings.Contains(rawURL, "/"+customFieldsPath) || !bytes.Contains(buf, []byte(`"custom_fields"`)) {
 		return buf, nil
 	}
 
@@ -107,13 +187,13 @@ func (c *Client) convertCustomFields(ctx context.Context, buf []byte) ([]byte, e
 	if !needTypes {
 		return buf, nil
 	}
-	types, err := c.customFieldTypes(ctx, names)
+	defs, err := c.CustomFields(ctx, names)
 	if err != nil {
 		return nil, err
 	}
 	for k, v := range cf {
 		if s, isString := v.(string); isString {
-			cf[k] = TypedCustomFieldValue(types[k], s)
+			cf[k] = TypedCustomFieldValue(defs[k].Type, s)
 		}
 	}
 	newCF, err := json.Marshal(cf)
@@ -138,9 +218,17 @@ func TypedCustomFieldValue(fieldType, s string) any {
 		if i, err := strconv.ParseInt(trimmed, 10, 64); err == nil {
 			return i
 		}
+		// NetBox has no limit on the size of a whole number
+		if i, ok := new(big.Int).SetString(trimmed, 10); ok {
+			return json.Number(i.String())
+		}
 	case "decimal":
-		if _, err := strconv.ParseFloat(trimmed, 64); err == nil {
-			return json.Number(trimmed)
+		if f, err := strconv.ParseFloat(trimmed, 64); err == nil && !math.IsInf(f, 0) && !math.IsNaN(f) {
+			if json.Valid([]byte(trimmed)) {
+				return json.Number(trimmed)
+			}
+			// a number JSON does not know in this form, such as .5 or +1.5
+			return json.Number(strconv.FormatFloat(f, 'f', -1, 64))
 		}
 	case "boolean":
 		if b, err := strconv.ParseBool(trimmed); err == nil {
@@ -163,6 +251,13 @@ func TypedCustomFieldValue(fieldType, s string) any {
 			v, ok := m["value"].(string)
 			return v, ok
 		}); ok {
+			// the values of choices are strings, also the ones that look like numbers
+			for i, v := range l {
+				switch v.(type) {
+				case float64, bool:
+					l[i] = fmt.Sprint(v)
+				}
+			}
 			return l
 		}
 	case "object":

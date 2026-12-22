@@ -174,10 +174,26 @@ func (p *Provider) DataSources(_ context.Context) []func() datasource.DataSource
 	out := make([]func() datasource.DataSource, 0, len(standardDataSources)+len(customDataSources))
 	for _, list := range [][]*fwresource.DataSourceSpec{standardDataSources, customDataSources, generatedDataSources, aliasedDataSources()} {
 		for _, spec := range list {
-			out = append(out, fwresource.NewDataSource(withLookups(spec)))
+			out = append(out, fwresource.NewDataSource(withCustomFieldFilter(withLookups(spec))))
 		}
 	}
 	return out
+}
+
+// withCustomFieldFilter lets a plural data source filter by custom fields when the objects it returns
+// have them. It works on a copy, like withLookups.
+func withCustomFieldFilter(spec *fwresource.DataSourceSpec) *fwresource.DataSourceSpec {
+	if spec.Plural == nil || spec.CustomFields || spec.Custom != nil || spec.Path == "" || spec.Plural.Result == "custom_fields" {
+		return spec
+	}
+	for _, a := range spec.Attrs {
+		if a.Name == "custom_fields" && a.Kind == fwresource.StringMap {
+			specCopy := *spec
+			specCopy.CustomFields = true
+			return &specCopy
+		}
+	}
+	return spec
 }
 
 // withLookups gives a plural data source the lookup expressions of its list endpoint, so that a

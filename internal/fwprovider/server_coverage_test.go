@@ -47,6 +47,7 @@ func TestDataSourceFilters(t *testing.T) {
 	h := newHarness(t, srv.URL)
 	ctx := context.Background()
 
+	fake.put("extras/custom-fields", customFieldDefinition(1, "team", "text", "tenancy.tenant"))
 	fake.put("tenancy/tenants", map[string]any{"id": float64(1), "name": "a", "slug": "a", "cf_team": "red"})
 	fake.put("tenancy/tenants", map[string]any{"id": float64(2), "name": "b", "slug": "b"})
 	fake.put("tenancy/tenants", map[string]any{"id": float64(3), "name": "twin", "slug": "twin-1"})
@@ -259,6 +260,9 @@ func TestDataSourceQueryFeatures(t *testing.T) {
 	h := newHarness(t, srv.URL)
 	ctx := context.Background()
 
+	fake.put("extras/custom-fields", customFieldDefinition(1, "team", "text", "virtualization.cluster"))
+	fake.put("extras/custom-fields", customFieldDefinition(2, "zone", "text", "circuits.providernetwork"))
+	fake.put("extras/custom-fields", customFieldDefinition(3, "doc", "json", "virtualization.cluster"))
 	fake.put("virtualization/clusters", map[string]any{"id": float64(1), "name": "c1", "scope_type": "dcim.site", "scope_id": float64(5), "custom_fields": map[string]any{"team": "red"}, "cf_team": "red"})
 	fake.put("circuits/provider-networks", map[string]any{"id": float64(2), "name": "pn", "custom_fields": map[string]any{"zone": "z1"}, "cf_zone": "z1"})
 	fake.put("virtualization/virtual-disks", map[string]any{"id": float64(3), "name": "d1", "size": float64(10)})
@@ -287,12 +291,22 @@ func TestDataSourceQueryFeatures(t *testing.T) {
 	// custom fields filter a list, and a value with commas becomes several values of the filter
 	h.noErrors("clusters by custom field", read("netbox_clusters", map[string]tftypes.Value{"custom_fields": mapOf(map[string]string{"team": "red"})}))
 
+	// NetBox would ignore these filters and return every object
+	for _, name := range []string{"unknown", "zone", "doc"} {
+		h.wantError("clusters by the custom field "+name, read("netbox_clusters", map[string]tftypes.Value{"custom_fields": mapOf(map[string]string{name: "1"})}))
+		h.wantError("a cluster by the custom field "+name, read("netbox_cluster", map[string]tftypes.Value{"custom_fields": mapOf(map[string]string{name: "1"})}))
+	}
+
 	// the ordering of a list of virtual disks
 	h.noErrors("virtual disks with an ordering", read("netbox_virtual_disks", map[string]tftypes.Value{"ordering": listOf("name", "-size")}))
 	h.noErrors("virtual disks without an ordering", read("netbox_virtual_disks", nil))
 
 	// a list of clusters carries the object a cluster is scoped to
 	h.noErrors("clusters with their scope", read("netbox_clusters", nil))
+}
+
+func customFieldDefinition(id int, name, fieldType string, objectTypes ...any) map[string]any {
+	return map[string]any{"id": float64(id), "name": name, "type": map[string]any{"value": fieldType}, "object_types": objectTypes, "filter_logic": map[string]any{"value": "loose"}}
 }
 
 func TestInventoryAccessors(t *testing.T) {
@@ -372,4 +386,64 @@ func TestTagLookupsAreKept(t *testing.T) {
 	}
 
 	h.noErrors("destroy of the tag", h.destroy("netbox_tag", state))
+}
+
+// Fields that get a value later are shown as long as the configuration has no custom_fields, and are
+// left out when it manages some.
+func TestCustomFieldsThatAreNotManaged(t *testing.T) {
+	const name = "netbox_tenant"
+	for _, tt := range []struct {
+		managed bool
+		want    int
+	}{{false, 2}, {true, 1}} {
+		fake, srv := newFakeNetBox()
+		defer srv.Close()
+		h := newHarness(t, srv.URL)
+		fake.put("extras/custom-fields", customFieldDefinition(1, "a", "text", "tenancy.tenant"))
+		fake.put("extras/custom-fields", customFieldDefinition(2, "b", "text", "tenancy.tenant"))
+		set := map[string]tftypes.Value{"name": str("x"), "slug": str("x")}
+		if tt.managed {
+			set["custom_fields"] = tftypes.NewValue(tftypes.Map{ElementType: tftypes.String}, map[string]tftypes.Value{"a": str("1")})
+		}
+		state := h.apply(name, nullObject(), set)
+		for _, obj := range fake.objects["tenancy/tenants"] {
+			obj["custom_fields"] = map[string]any{"a": "1", "b": "outside"}
+		}
+		resp, err := h.server.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{TypeName: name, CurrentState: h.dynamic(state), Private: h.private})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.noErrors("read", resp.Diagnostics)
+		read, err := resp.NewState.Unmarshal(h.schemas.ResourceSchemas[name].ValueType())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]tftypes.Value
+		if err := attrOf(t, read, "custom_fields").As(&got); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != tt.want {
+			t.Errorf("managed %v: %d fields in the state, want %d", tt.managed, len(got), tt.want)
+		}
+	}
+}
+
+func TestCustomFieldLimitsAndDefault(t *testing.T) {
+	fake, srv := newFakeNetBox()
+	defer srv.Close()
+	h := newHarness(t, srv.URL)
+	const name = "netbox_custom_field"
+	types := setOf(tftypes.String, str("tenancy.tenant"))
+	h.apply(name, nullObject(), map[string]tftypes.Value{
+		"name": str("n"), "type": str("text"), "object_types": types, "default": str("5"),
+		"validation_minimum": tftypes.NewValue(tftypes.Number, 0), "validation_maximum": tftypes.NewValue(tftypes.Number, 0.5),
+	})
+	for _, obj := range fake.objects["extras/custom-fields"] {
+		if obj["default"] != "5" {
+			t.Errorf("default = %#v, want a text", obj["default"])
+		}
+		if obj["validation_minimum"] != float64(0) || obj["validation_maximum"] != 0.5 {
+			t.Errorf("limits = %v and %v", obj["validation_minimum"], obj["validation_maximum"])
+		}
+	}
 }

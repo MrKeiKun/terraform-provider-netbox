@@ -94,12 +94,13 @@ var overrides = map[string]func(s *fwresource.Spec){
 			},
 		}}
 		s.ModifyBody = legacyPortsOrMappings
-		s.ModifyPlan = legacyPortsPlan
+		s.ModifyPlan = legacyPortsPlan("protocol")
+		s.ModifyState = servicePortsState
 		s.ValidateConfig = protocolMatchesMappings
 	},
 	"netbox_service_template": func(s *fwresource.Spec) {
 		s.ModifyBody = legacyPortsOrMappings
-		s.ModifyPlan = legacyPortsPlan
+		s.ModifyPlan = legacyPortsPlan("protocol", "ports")
 		s.ValidateConfig = protocolMatchesMappings
 	},
 	"netbox_rack": func(s *fwresource.Spec) {
@@ -290,6 +291,16 @@ var overrides = map[string]func(s *fwresource.Spec){
 			a.Kind = fwresource.String
 			a.LooseJSON = true
 		})
+		s.ModifyBody = func(_ context.Context, plan, _ fwresource.Values, body map[string]any) error {
+			if d := stringValue(plan, "default"); strings.TrimSpace(d) != "" {
+				body["default"] = fwresource.CustomFieldDefault(stringValue(plan, "type"), d)
+			}
+			return nil
+		}
+		s.ModifyState = func(_ context.Context, obj map[string]any, prior, out fwresource.Values) error {
+			out["default"] = fwresource.CustomFieldDefaultState(stringValue(out, "type"), obj["default"], prior["default"])
+			return nil
+		}
 	},
 }
 
@@ -413,17 +424,62 @@ func listLen(v attr.Value) int {
 // state while it is not configured, so a change of ports would otherwise be sent together with the
 // old mappings.
 func legacyPortsOrMappings(_ context.Context, plan, prior fwresource.Values, body map[string]any) error {
-	if prior == nil {
-		return nil
+	mappings := plan["port_mappings"]
+	if mappings == nil || mappings.IsUnknown() || listLen(mappings) == 0 {
+		return legacyPortsBody(body)
 	}
-	a, b := plan["port_mappings"], prior["port_mappings"]
-	if a == nil || b == nil || a.IsUnknown() || a.Equal(b) {
-		// not configured, or the same as before: protocol and ports are the ones that count
-		delete(body, "port_mappings")
-		return nil
+	configured := listLen(plan["ports"]) > 0
+	if port, ok := plan["port"].(types.Int64); ok && port.ValueInt64() != 0 {
+		configured = true
 	}
+	if prior != nil && configured && mappings.Equal(prior["port_mappings"]) && legacyPortsChanged(plan, prior) {
+		return legacyPortsBody(body)
+	}
+	// The mappings say everything. protocol is empty when there is more than one, and NetBox refuses that.
 	delete(body, "protocol")
 	delete(body, "ports")
+	return nil
+}
+
+// legacyPortsBody sends protocol and ports. The single port of a service goes into the same field as
+// its ports, which is a list.
+func legacyPortsBody(body map[string]any) error {
+	delete(body, "port_mappings")
+	if port, ok := body["ports"].(int64); ok {
+		body["ports"] = []any{port}
+	}
+	return nil
+}
+
+// legacyPortsChanged tells whether protocol or ports, the older way to write port_mappings, have
+// another value than before.
+func legacyPortsChanged(plan, prior fwresource.Values) bool {
+	for _, name := range []string{"protocol", "ports", "port"} {
+		a, b := plan[name], prior[name]
+		if a != nil && b != nil && !a.Equal(b) {
+			return true
+		}
+	}
+	return false
+}
+
+// servicePortsState takes the ports of a service from the response in the form they are written in the
+// configuration. It keeps ports empty in the state of a service whose ports are written in
+// port_mappings or port. NetBox returns them in ports too, and Terraform would take that for a
+// difference with the configuration.
+func servicePortsState(_ context.Context, obj map[string]any, prior, out fwresource.Values) error {
+	port, _ := prior["port"].(types.Int64)
+	if list, ok := obj["ports"].([]any); ok && len(list) == 1 && port.ValueInt64() != 0 {
+		out["port"] = types.Int64Value(portInt(list[0]))
+	}
+	ports := prior["ports"]
+	if ports == nil || ports.IsNull() || ports.IsUnknown() || listLen(ports) != 0 {
+		return nil
+	}
+	mappings := prior["port_mappings"]
+	if port.ValueInt64() != 0 || (mappings != nil && listLen(mappings) != 0) {
+		out["ports"] = ports
+	}
 	return nil
 }
 
@@ -483,22 +539,37 @@ func protocolMatchesMappings(_ context.Context, config fwresource.Values) diag.D
 }
 
 // legacyPortsPlan lets NetBox work out port_mappings again when protocol or ports change and
-// port_mappings is not configured. Without this the plan keeps the old mappings from the state and
-// NetBox returns new ones.
-func legacyPortsPlan(config, plan, prior fwresource.Values) map[string]attr.Value {
-	if prior == nil {
-		return nil
-	}
-	if m, ok := config["port_mappings"].(types.Set); ok && !m.IsNull() {
-		return nil
-	}
-	for _, name := range []string{"protocol", "ports", "port"} {
-		a, b := plan[name], prior[name]
-		if a != nil && b != nil && !a.Equal(b) {
+// port_mappings is not configured, and the other way around. Without this the plan keeps the old
+// values from the state and NetBox returns new ones. computed are the older attributes that NetBox
+// fills in.
+func legacyPortsPlan(computed ...string) func(config, plan, prior fwresource.Values) map[string]attr.Value {
+	return func(config, plan, prior fwresource.Values) map[string]attr.Value {
+		if prior == nil {
+			return nil
+		}
+		if m, ok := config["port_mappings"].(types.Set); ok && !m.IsNull() {
+			if m.Equal(prior["port_mappings"]) {
+				return nil
+			}
+			out := map[string]attr.Value{}
+			for _, name := range computed {
+				if v := config[name]; v != nil && !v.IsNull() {
+					continue
+				}
+				switch name {
+				case "ports":
+					out[name] = types.SetUnknown(types.Int64Type)
+				case "protocol":
+					out[name] = types.StringUnknown()
+				}
+			}
+			return out
+		}
+		if legacyPortsChanged(plan, prior) {
 			return map[string]attr.Value{"port_mappings": types.SetUnknown(types.StringType)}
 		}
+		return nil
 	}
-	return nil
 }
 
 // dataFileBody leaves out a data file that is null. NetBox before 4.7.5 refuses null on create, and

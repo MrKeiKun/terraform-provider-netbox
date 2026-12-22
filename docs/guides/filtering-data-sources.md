@@ -98,7 +98,12 @@ data "netbox_sites" "owned" {
 }
 ```
 
-See the [custom fields guide](custom-fields) for how the values are written.
+See the [custom fields guide](custom-fields) for how the values are written. A few things to know:
+
+- For a multiple selection or multiple objects, an object matches when it has any of the values.
+- JSON fields cannot be filtered on, because NetBox has no filter for them. This is an error, and so is a field that does not exist, that does not apply to the object type or that has its filter logic set to disabled.
+- An empty value does not filter.
+- NetBox compares a date and time as the text it has stored. The same moment written in another time zone is not found.
 
 ## Filters that need a newer NetBox
 

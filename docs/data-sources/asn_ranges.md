@@ -31,6 +31,7 @@ output "asn_ranges_ids" {
 
 ### Optional
 
+- `custom_fields` (Map of String) Custom field values of the object, as a map of field name to value.
 - `filter` (Block Set) Filters that select which items are returned. Each filter is a name/value pair. (see [below for nested schema](#nestedblock--filter))
 - `limit` (Number) The maximum number of items to return. Defaults to 0, which returns all items.
 
