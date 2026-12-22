@@ -48,6 +48,14 @@ func TestLegacyPortsOrMappingsSendsOneFamily(t *testing.T) {
 		t.Errorf("want ports only, got %v", b)
 	}
 
+	// the same with the single port of a service
+	b = map[string]any{"protocol": "tcp", "ports": int64(81), "port_mappings": []any{"tcp/80"}}
+	_ = legacyPortsOrMappings(ctx, fwresource.Values{"port_mappings": portSet("tcp/80"), "port": types.Int64Value(81)},
+		fwresource.Values{"port_mappings": portSet("tcp/80"), "port": types.Int64Value(80)}, b)
+	if _, has := b["port_mappings"]; has || b["ports"] == nil {
+		t.Errorf("want the changed port only, got %v", b)
+	}
+
 	// something else changed: the mappings are sent, since protocol is empty with more than one
 	b = body()
 	_ = legacyPortsOrMappings(ctx, fwresource.Values{"port_mappings": portSet("tcp/80"), "ports": port(80)}, prior, b)
@@ -93,6 +101,10 @@ func TestLegacyPortsPlanMarksMappingsUnknown(t *testing.T) {
 	got := legacyPortsPlan("protocol", "ports")(set, changed, prior)
 	if len(got) != 2 || !got["protocol"].IsUnknown() || !got["ports"].IsUnknown() {
 		t.Errorf("new port_mappings did not mark the older fields unknown: %v", got)
+	}
+	withProtocol := fwresource.Values{"port_mappings": portSet("tcp/81"), "protocol": types.StringValue("tcp")}
+	if got := legacyPortsPlan("protocol", "ports")(withProtocol, changed, prior); len(got) != 1 || got["ports"] == nil {
+		t.Errorf("a configured protocol was marked unknown: %v", got)
 	}
 	if got := legacyPortsPlan("protocol")(set, changed, fwresource.Values{"port_mappings": portSet("tcp/81")}); got != nil {
 		t.Errorf("unchanged port_mappings modified the plan: %v", got)

@@ -295,3 +295,17 @@ func TestLargeCustomFieldNumbers(t *testing.T) {
 		t.Errorf("a small number changed: %#v", page.Results[0])
 	}
 }
+
+func TestDecodeLargeNumbersInAList(t *testing.T) {
+	var obj map[string]any
+	if err := decode([]byte(`{"custom_fields":{"small":[1],"list":[1,9007199254740993]}}`), &obj); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"small": []any{1.0}, "list": []any{1.0, json.Number("9007199254740993")}}
+	if !reflect.DeepEqual(obj["custom_fields"], want) {
+		t.Errorf("got %#v, want %#v", obj["custom_fields"], want)
+	}
+	if err := decode([]byte(`<html>`), &obj); err == nil {
+		t.Error("a response that is not JSON gave no error")
+	}
+}

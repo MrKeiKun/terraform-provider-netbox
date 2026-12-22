@@ -1,10 +1,16 @@
 package fwresource
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/MrKeiKun/terraform-provider-netbox/internal/netboxapi"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -253,5 +259,54 @@ func TestCustomFieldDefault(t *testing.T) {
 	}
 	if s := CustomFieldDefaultState("text", nil, types.StringNull()); s.ValueString() != "" {
 		t.Errorf("no default = %s", s)
+	}
+}
+
+func TestCustomFieldQuery(t *testing.T) {
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		field := func(name, fieldType, logic string) map[string]any {
+			return map[string]any{"name": name, "type": map[string]any{"value": fieldType}, "object_types": []string{"dcim.site"}, "filter_logic": map[string]any{"value": logic}}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"count": 4, "results": []any{
+			field("txt", "text", "loose"), field("num", "integer", "exact"), field("many", "multiselect", "loose"), field("off", "text", "disabled"),
+		}})
+	}))
+	defer srv.Close()
+	client := func() *netboxapi.Client {
+		c, err := netboxapi.New(srv.URL, "token", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	query := url.Values{}
+	fields := map[string]string{"txt": "007", "num": "007", "many": `["b","a"]`, "off": ""}
+	if err := customFieldQuery(context.Background(), client(), "dcim/sites/", fields, query); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := query.Encode(), "cf_many=b&cf_many=a&cf_num=7&cf_txt=007"; got != want {
+		t.Errorf("query = %s, want %s", got, want)
+	}
+
+	// NetBox would ignore the filter and return every object
+	err := customFieldQuery(context.Background(), client(), "dcim/sites/", map[string]string{"off": "x"}, url.Values{})
+	if err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Errorf("a field that cannot be filtered on: got %v", err)
+	}
+	status = http.StatusForbidden
+	if err := customFieldQuery(context.Background(), client(), "dcim/sites/", map[string]string{"txt": "x"}, url.Values{}); err == nil {
+		t.Error("definitions that cannot be read gave no error")
+	}
+}
+
+func TestCanonicalNumber(t *testing.T) {
+	for in, want := range map[string]string{"1.50": "1.5", "1e3": "1000", "0.0": "0", "-0.0": "0", "9007199254740993": "9007199254740993", "1e999": "1e999"} {
+		if got := canonicalNumber(json.Number(in)); got != want {
+			t.Errorf("%s = %s, want %s", in, got, want)
+		}
 	}
 }
