@@ -426,13 +426,12 @@ func (r *Resource) stateFromObject(ctx context.Context, obj map[string]any, prio
 
 	if r.spec.CustomFields {
 		only, set := stringMapValues(prior[customFieldsKey])
-		fields := customFieldsFromObject(obj["custom_fields"], only, !set, !adopt)
-		elems := make(map[string]attr.Value, len(fields))
-		for k, v := range fields {
-			elems[k] = types.StringValue(v)
+		fieldTypes, err := customFieldTypes(ctx, r.state, obj, only)
+		if err != nil {
+			return nil, err
 		}
-		m, _ := types.MapValue(types.StringType, elems)
-		out[customFieldsKey] = m
+		fields := customFieldsFromObject(obj["custom_fields"], fieldTypes, only, !set, !adopt)
+		out[customFieldsKey] = customFieldMap(fields, prior[customFieldsKey])
 	}
 
 	if r.spec.ModifyState != nil {
@@ -595,11 +594,34 @@ func (r *Resource) Create(ctx context.Context, req resource.CreateRequest, resp 
 		return
 	}
 	resp.Diagnostics.Append(r.spec.store(ctx, &resp.State, vals)...)
+	resp.Diagnostics.Append(r.rememberCustomFields(ctx, req.Config, resp.Private)...)
 	if r.spec.CheckWritten != nil {
 		if err := r.spec.CheckWritten(plan, *obj); err != nil {
 			resp.Diagnostics.AddError("NetBox changed what was written to "+r.spec.TypeName, err.Error())
 		}
 	}
+}
+
+// customFieldsReadKey is the private state that tells whether custom_fields is left out of the
+// configuration, so that the state only shows what NetBox has.
+const customFieldsReadKey = "custom_fields_read"
+
+type privateSetter interface {
+	SetKey(ctx context.Context, key string, value []byte) diag.Diagnostics
+}
+
+// rememberCustomFields records whether the configuration has custom_fields. The state alone does not
+// tell, and a read needs to know: fields that are not in the configuration are only taken over when
+// none are managed.
+func (r *Resource) rememberCustomFields(ctx context.Context, cfg getter, private privateSetter) diag.Diagnostics {
+	if !r.spec.CustomFields {
+		return nil
+	}
+	var cf types.Map
+	if diags := cfg.GetAttribute(ctx, path.Root(customFieldsKey), &cf); diags.HasError() {
+		return diags
+	}
+	return private.SetKey(ctx, customFieldsReadKey, []byte(strconv.FormatBool(cf.IsNull())))
 }
 
 // afterWrite runs the hook that follows a write and reads the object again when it changed it.
@@ -683,6 +705,15 @@ func (r *Resource) Read(ctx context.Context, req resource.ReadRequest, resp *res
 		return
 	}
 
+	if r.spec.CustomFields {
+		readOnly, diags := req.Private.GetKey(ctx, customFieldsReadKey)
+		resp.Diagnostics.Append(diags...)
+		if string(readOnly) == "true" {
+			// nothing is managed, so the state shows every field that has a value now
+			prior[customFieldsKey] = types.MapNull(types.StringType)
+		}
+	}
+
 	id, err := strconv.ParseInt(prior["id"].(types.String).ValueString(), 10, 64)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid ID", fmt.Sprintf("%q is not a number", prior["id"]))
@@ -760,6 +791,7 @@ func (r *Resource) Update(ctx context.Context, req resource.UpdateRequest, resp 
 		return
 	}
 	resp.Diagnostics.Append(r.spec.store(ctx, &resp.State, vals)...)
+	resp.Diagnostics.Append(r.rememberCustomFields(ctx, req.Config, resp.Private)...)
 	if r.spec.CheckWritten != nil {
 		if err := r.spec.CheckWritten(plan, *obj); err != nil {
 			resp.Diagnostics.AddError("NetBox changed what was written to "+r.spec.TypeName, err.Error())

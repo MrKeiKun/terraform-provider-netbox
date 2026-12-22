@@ -40,7 +40,6 @@ var manualResources = []*fwresource.Spec{
 		TypeName:     "netbox_custom_field_choice_set",
 		Path:         "extras/custom-field-choice-sets/",
 		Description:  ":meta:subcategory:Extras:From the [official documentation](https://docs.netbox.dev/en/stable/models/extras/customfieldchoiceset/):\nSingle- and multi-selection custom fields must define a set of valid choices from which the user may choose when defining the field value. These choices are defined as sets that may be reused among multiple custom fields.\nA choice set must define a base choice set and/or a set of arbitrary extra choices.",
-		CustomFields: true,
 		AtLeastOneOf: [][]string{{"base_choices", "extra_choices"}},
 		// NetBox sorts the choices by their value when order_alphabetically is on
 		ValidateConfig: choiceSetOrder,
@@ -57,6 +56,7 @@ var manualResources = []*fwresource.Spec{
 		Attrs: []fwresource.Attr{
 			{Name: "base_choices", Kind: fwresource.String, Nullable: true, Optional: true, Description: "Valid values are `IATA`, `ISO_3166` and `UN_LOCODE`.", OneOf: []string{"IATA", "ISO_3166", "UN_LOCODE"}},
 			{Name: "choice_colors", Kind: fwresource.StringMap, Optional: true, Description: "The color of each choice, as a map of the choice to a color name such as `blue`, `red` or `green`."},
+			{Name: "custom_fields", Kind: fwresource.StringMap, Optional: true, Computed: true, Local: true, Deprecated: "NetBox has no custom fields on choice sets. The values are not sent, remove this attribute.", Description: "Has no effect, because NetBox has no custom fields on choice sets."},
 			{Name: "description", Kind: fwresource.String, Optional: true, Description: "A description of the custom field choice set."},
 			{Name: "extra_choices", Kind: fwresource.StringLists, Optional: true, Description: "This length of the inner lists must be exactly two, where the first value is the value of a choice and the second value is the label of the choice. With `order_alphabetically` NetBox sorts the choices, so write them in that order."},
 			{Name: "name", Kind: fwresource.String, Required: true, Description: "The name of the custom field choice set."},

@@ -2,7 +2,6 @@ package netboxapi
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -28,7 +27,7 @@ func Get[T any](ctx context.Context, c *Client, path string, id int64, query ...
 		return nil, err
 	}
 	var out T
-	if err := json.Unmarshal(raw, &out); err != nil {
+	if err := decode(raw, &out); err != nil {
 		return nil, fmt.Errorf("decoding %s %d: %w", path, id, err)
 	}
 	return &out, nil

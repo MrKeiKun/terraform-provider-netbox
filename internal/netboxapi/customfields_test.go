@@ -36,6 +36,11 @@ func TestTypedCustomFieldValue(t *testing.T) {
 		{"multiobject", `[{"id":3,"url":"u"}]`, []any{int64(3)}},
 		{"json", `{"a": 1}`, json.RawMessage(`{"a": 1}`)},
 		{"json", `not json`, "not json"},
+		{"decimal", ".5", json.Number("0.5")},
+		{"decimal", "+1.5", json.Number("1.5")},
+		{"decimal", "NaN", "NaN"},
+		{"integer", "12345678901234567890", json.Number("12345678901234567890")},
+		{"multiselect", "[1,true]", []any{"1", "true"}},
 		{"unknown", "x", "x"},
 	}
 	for _, tt := range tests {
@@ -193,5 +198,114 @@ func TestCustomFieldDefinitionsForbidden(t *testing.T) {
 	_, err = Create[Ref](context.Background(), c, "dcim/sites/", body)
 	if err == nil || !strings.Contains(err.Error(), "view permission") || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("got %v, want an error that names the missing permission", err)
+	}
+}
+
+// customFieldServer lists one custom field, whose type can change, and one site that uses it.
+func customFieldServer(t *testing.T, fieldType *string, lookups *int) *Client {
+	t.Helper()
+	return newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/extras/custom-fields/" && r.Method == http.MethodGet:
+			*lookups++
+			if *fieldType == "" {
+				http.Error(w, "{}", http.StatusForbidden)
+				return
+			}
+			_, _ = w.Write([]byte(`{"count":1,"results":[{"name":"n","type":{"value":"` + *fieldType + `"},"object_types":["dcim.site"],"filter_logic":{"value":"loose"}}]}`))
+		case strings.HasSuffix(r.URL.Path, "/sites/"):
+			_, _ = w.Write([]byte(`{"count":2,"results":[{"id":1,"custom_fields":{"n":1}},{"id":2,"custom_fields":{"n":9007199254740993,"d":{"x":[1.5,9007199254740995]}}}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"id":2,"custom_fields":{"n":9007199254740993,"small":7}}`))
+		}
+	}))
+}
+
+// A field that is replaced in the same run can come back with another type.
+func TestCustomFieldsAreReadAgainAfterAChange(t *testing.T) {
+	ctx, fieldType, lookups := context.Background(), "integer", 0
+	c := customFieldServer(t, &fieldType, &lookups)
+	typeOf := func() string {
+		defs, err := c.CustomFields(ctx, []string{"n"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return defs["n"].Type
+	}
+	if first, second := typeOf(), typeOf(); first != "integer" || second != "integer" || lookups != 1 {
+		t.Errorf("want one lookup, got %d", lookups)
+	}
+	fieldType = "text"
+	if err := Delete(ctx, c, "extras/custom-fields/", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := typeOf(); got != "text" {
+		t.Errorf("type is %s after the field was replaced, want text", got)
+	}
+}
+
+func TestCustomFieldTypesForReading(t *testing.T) {
+	ctx, fieldType, lookups := context.Background(), "integer", 0
+	c := customFieldServer(t, &fieldType, &lookups)
+	for range 3 {
+		got, err := c.CustomFieldTypes(ctx, []string{"n", "not listed"})
+		if err != nil || got["n"] != "integer" || len(got) != 1 {
+			t.Fatalf("got %v %v", got, err)
+		}
+	}
+	if lookups > 2 {
+		t.Errorf("a field that is not listed was asked for %d times", lookups)
+	}
+
+	// a token that may not see the definitions can still read objects
+	fieldType, lookups = "", 0
+	c = customFieldServer(t, &fieldType, &lookups)
+	for range 3 {
+		if got, err := c.CustomFieldTypes(ctx, []string{"n"}); err != nil || len(got) != 0 {
+			t.Fatalf("got %v %v", got, err)
+		}
+	}
+	if lookups != 1 {
+		t.Errorf("the definitions were asked for %d times without permission", lookups)
+	}
+}
+
+// Whole numbers in custom fields keep their digits when a float64 cannot hold them.
+func TestLargeCustomFieldNumbers(t *testing.T) {
+	ctx, fieldType, lookups := context.Background(), "integer", 0
+	c := customFieldServer(t, &fieldType, &lookups)
+	want := json.Number("9007199254740993")
+	obj, err := Get[map[string]any](ctx, c, "dcim/sites/", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cf := (*obj)["custom_fields"].(map[string]any)
+	if cf["n"] != want || cf["small"] != float64(7) || (*obj)["id"] != float64(2) {
+		t.Errorf("object: got %#v", *obj)
+	}
+	page, err := ListPage[map[string]any](ctx, c, "dcim/sites/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cf = page.Results[1]["custom_fields"].(map[string]any)
+	if cf["n"] != want || !reflect.DeepEqual(cf["d"], map[string]any{"x": []any{1.5, json.Number("9007199254740995")}}) {
+		t.Errorf("list: got %#v", cf)
+	}
+	if page.Results[0]["custom_fields"].(map[string]any)["n"] != float64(1) {
+		t.Errorf("a small number changed: %#v", page.Results[0])
+	}
+}
+
+func TestDecodeLargeNumbersInAList(t *testing.T) {
+	var obj map[string]any
+	if err := decode([]byte(`{"custom_fields":{"small":[1],"list":[1,9007199254740993]}}`), &obj); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"small": []any{1.0}, "list": []any{1.0, json.Number("9007199254740993")}}
+	if !reflect.DeepEqual(obj["custom_fields"], want) {
+		t.Errorf("got %#v, want %#v", obj["custom_fields"], want)
+	}
+	if err := decode([]byte(`<html>`), &obj); err == nil {
+		t.Error("a response that is not JSON gave no error")
 	}
 }

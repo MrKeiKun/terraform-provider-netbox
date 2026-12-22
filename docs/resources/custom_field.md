@@ -56,8 +56,8 @@ resource "netbox_custom_field" "test" {
 - `ui_editable` (String) One of [yes, no, hidden].
 - `ui_visible` (String) One of [always, if-set, hidden].
 - `unique` (Boolean) The value of this field must be unique for the assigned object.
-- `validation_maximum` (Number) The maximum allowed value.
-- `validation_minimum` (Number) The minimum allowed value.
+- `validation_maximum` (Number) The maximum allowed value. NetBox older than 4.4.1 only takes whole numbers.
+- `validation_minimum` (Number) The minimum allowed value. NetBox older than 4.4.1 only takes whole numbers.
 - `validation_regex` (String) A regular expression that values must match.
 - `validation_schema` (String) A JSON schema that the value of the custom field is validated against. This is best managed through the use of `jsonencode`. Needs NetBox 4.6.0 or later.
 - `weight` (Number) The weight of the custom field. Defaults to `100`.

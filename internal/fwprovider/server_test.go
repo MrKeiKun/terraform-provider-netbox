@@ -233,6 +233,7 @@ type harness struct {
 	t       *testing.T
 	server  tfprotov6.ProviderServer
 	schemas *tfprotov6.GetProviderSchemaResponse
+	private []byte // the private state of the last apply
 }
 
 func newHarness(t *testing.T, url string) *harness {
@@ -357,6 +358,7 @@ func (h *harness) apply(typeName string, prior tftypes.Value, set map[string]tft
 		h.t.Fatal(err)
 	}
 	h.noErrors("apply", applied.Diagnostics)
+	h.private = applied.Private
 	v, err := applied.NewState.Unmarshal(typ)
 	if err != nil {
 		h.t.Fatal(err)
